@@ -347,6 +347,7 @@ class ClassificationSettings(SettingsModel):
 class ReconciliationRule(SettingsModel):
     name: str
     match_description: list[str] = Field(default_factory=list)
+    match_bank_anchor: dict[str, ExportMatchValue] = Field(default_factory=dict)
     direction: str | None = None
     required_types: dict[str, RuleCardinality] = Field(default_factory=dict)
     shared_types: dict[str, str | None] = Field(default_factory=dict)

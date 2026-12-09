@@ -206,7 +206,8 @@ class DashboardStore:
             ],
             "warnings": row.get("warnings", []) + row.get("errors", []),
             "reason": row.get("reasoning") or "",
-            "revision": digest([row, identities, groundtruth]),
+            # Other rows share this file, but their decisions must not stale this row.
+            "revision": digest([row, identities, approved, rejected]),
             "_path": path,
             "_source": source.name,
             "_row": row,
@@ -274,7 +275,7 @@ class DashboardStore:
                 "document_id": document_id,
                 "filename": item.get("file", ""),
                 "expected": bool(saved),
-                "revision": digest([item, document, groundtruth]),
+                "revision": digest([item, document, saved]),
                 "_path": path,
                 "_document": document,
                 "_source": item["_statement_file"],

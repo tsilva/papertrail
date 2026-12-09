@@ -1,4 +1,22 @@
 import type { Transaction } from './format';
+
+// Keep full-state responses ordered while allowing clicks on independent rows.
+export function decisionQueue(onPending: (ids: string[]) => void) {
+  const pending = new Set<string>();
+  let tail = Promise.resolve();
+  return (id: string, save: () => Promise<void>): Promise<void> => {
+    if (pending.has(id)) return Promise.resolve();
+    pending.add(id);
+    onPending([...pending]);
+    const result = tail.then(save).finally(() => {
+      pending.delete(id);
+      onPending([...pending]);
+    });
+    tail = result.catch(() => {});
+    return result;
+  };
+}
+
 export function reviewQueue(transactions: Transaction[], month: string, filter: string): Transaction[] {
   return transactions.filter(t => (!month || t.month === month) && (filter === 'all' || (filter === 'pending' ? !['approved', 'rejected'].includes(t.status) : ['unmatched', 'incomplete', 'unclassified'].includes(filter) ? t.match_status === filter : t.status === filter)));
 }

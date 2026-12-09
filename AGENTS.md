@@ -111,15 +111,15 @@ retires one of those modes.
 
 ## Project skills
 
-- Use `/extract-last-month` from
-  `.agents/skills/extract-last-month/SKILL.md` for recurring previous-month
+- Use `/papertrail_extract-last-month` from
+  `.agents/skills/papertrail_extract-last-month/SKILL.md` for recurring previous-month
   ingestion, AgentBridge + Codex classification, reconciliation completion, data-smell
   triage, and the final monthly status report.
 
 ## Svelte dashboard
 
 `papertrail review` now launches `tools/dashboard.py`, the loopback FastAPI
-service for the bundled Svelte UI in `frontend/`. Documents and Review use
+service for the bundled Svelte UI in `frontend/`. Documents and Transactions use
 profile-scoped document identities; source sidecars remain authoritative.
 Approvals retain the existing groundtruth schema, with a separate `rejections`
 collection for rejected pairings. Retain all unrelated groundtruth fields when

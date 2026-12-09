@@ -214,6 +214,8 @@ wheels/
 # Keep Svelte source tracked despite the general Python lib/ exclusion.
 !frontend/src/lib/
 !frontend/src/lib/**
+/INBOX.md
+/.local/repo-inbox/
 
 # Private working reports and QA evidence
 /.internal/

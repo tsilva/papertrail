@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import unicodedata
 from datetime import datetime, timedelta
@@ -33,6 +34,24 @@ def _slugify(text: str, *, max_chars: int = 80) -> str:
     return text[:max_chars] or "no-subject"
 
 
+def external_gmail_service(*, reauthorize: bool = False):
+    """Verify an explicitly selected finite credential without opening a store."""
+    token = os.environ.get("GMAIL_ACCESS_TOKEN", "")
+    account = os.environ.get("GMAIL_EXPECTED_ACCOUNT", "")
+    if not token.strip() or not account.strip() or reauthorize:
+        raise ConfigError(
+            "External Gmail access and expected account are required; renew externally."
+        )
+    try:
+        service = build("gmail", "v1", credentials=Credentials(token=token), cache_discovery=False)
+        identity = service.users().getProfile(userId="me", fields="emailAddress").execute()
+        if identity.get("emailAddress", "").lower() != account.lower():
+            raise ValueError
+    except Exception:
+        raise ConfigError("External Gmail account verification failed.") from None
+    return service
+
+
 class GmailDownloader:
     """Download email attachments from Gmail."""
 
@@ -60,6 +79,11 @@ class GmailDownloader:
         self.failure_logger = None
 
     def authenticate(self, *, reauthorize: bool = False) -> bool:
+        if "GMAIL_ACCESS_TOKEN" in os.environ:
+            if (self.settings.api_service, self.settings.api_version) != ("gmail", "v1"):
+                raise ConfigError("External Gmail access requires the Gmail v1 API.")
+            self.service = external_gmail_service(reauthorize=reauthorize)
+            return True
         creds = None
         scopes = list(self.settings.scopes)
         store = gmail_credential_store(self.settings, self.credentials_path, self.token_path)

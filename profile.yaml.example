@@ -237,3 +237,6 @@ reconciliation:
   include_builtin_line_item_extractors: true
   # Any bundled key can be overridden inline, for example:
   # amount_tolerance: 0.05
+  # Rules may also require fields from a matched bank anchor. For example, a
+  # bank-only funding rule can use match_bank_anchor: {document_title: "Provider*"}.
+  # It is skipped until matching bank evidence is available; first match wins.

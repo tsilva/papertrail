@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import Icon from './Icon.svelte';
   import { readResponse } from './api';
   import type { Document } from './format';
-  let { document, showTitle = true }: { document: Document; showTitle?: boolean } = $props();
+  import { adjacentPage, type EvidenceDirection, type EvidencePager } from './evidence-navigation';
+  let { document, showTitle = true, pager, startAtEnd = false, oncontrols }: { document: Document; showTitle?: boolean; pager?: EvidencePager; startAtEnd?: boolean; oncontrols?: (controls: Snippet | undefined) => void } = $props();
   let page = $state(0), pages = $state(1), image = $state(''), rows = $state<string[][]>([]);
+  let openAtEnd = $state(untrack(() => startAtEnd));
   let loading = $state(true), error = $state(''), zoom = $state(false);
   let menu = $state(false);
   let menuElement = $state<HTMLDivElement>();
@@ -20,6 +22,11 @@
     catch(e) { metadataError = e instanceof Error ? e.message : 'Metadata unavailable.'; }
   }
   let frame: HTMLDivElement;
+  let fullscreen = $state(false);
+  $effect(() => {
+    oncontrols?.(fullscreen ? undefined : controls);
+    return () => oncontrols?.(undefined);
+  });
   let request = 0;
   async function load() {
     const current = ++request;
@@ -28,23 +35,37 @@
       const response = await fetch(`/api/documents/${document.id}/preview?page=${page}`);
       const data = await readResponse<{pages: number; image?: string; rows?: string[][]}>(response, 'Could not load this document. Try again or refresh the dashboard.');
       if (current !== request) return;
-      pages = data.pages; image = data.image || ''; rows = data.rows || [];
+      pages = data.pages;
+      if (openAtEnd) {
+        openAtEnd = false;
+        if (data.pages > 1) { page = data.pages - 1; return; }
+      }
+      image = data.image || ''; rows = data.rows || [];
     } catch (e) { if (current === request) error = e instanceof Error ? e.message : 'Preview unavailable.'; }
     finally { if (current === request) loading = false; }
   }
   $effect(() => { document.id; page; void load(); });
   onMount(() => () => { request++; });
+  function move(direction: EvidenceDirection) {
+    raw = false;
+    const next = adjacentPage(page, pages, direction);
+    if (next !== undefined) page = next;
+    else pager?.onboundary(direction);
+  }
 </script>
 <svelte:window onkeydown={keyboard} onclick={dismissMenu}/>
-<div class="source" bind:this={frame} class:zoom>
-  <div class="source-tools" class:multiple={pages > 1} class:compact={!showTitle}>
-    {#if showTitle || (pages > 1 && !raw)}<span class="source-label">{#if showTitle}<Icon name="file" size={21}/><span>{document.title}</span>{/if}{#if pages > 1 && !raw}<span class="muted">{page + 1} of {pages}</span>{/if}</span>{/if}
+<svelte:document onfullscreenchange={() => fullscreen = frame?.ownerDocument.fullscreenElement === frame}/>
+{#snippet controls()}
+  <div class="source-tools" class:compact={!showTitle}>
+    {#if showTitle}<span class="source-label"><Icon name="file" size={21}/><span title={document.title}>{document.title}</span></span>{/if}
     <div class="actions preview-actions">
-      {#if raw}<button class="text-button" onclick={toggleMetadata}>Back to preview</button>{/if}
-      {#if pages > 1 && !raw}
-        <button class="icon-button" aria-label="Previous page" disabled={page === 0} onclick={() => page--}><Icon name="left"/></button>
-        <button class="icon-button" aria-label="Next page" disabled={page >= pages - 1} onclick={() => page++}><Icon name="right"/></button>
-      {/if}
+      {#if raw}<button class="icon-button preview-back" aria-label="Back to preview" title="Back to preview" onclick={toggleMetadata}><Icon name="left" size={20}/></button>{/if}
+      <div class="evidence-pager" role="group" aria-label="Evidence navigation">
+        <button class="icon-button" aria-label="Previous evidence" title="Previous page, document or row" disabled={loading || (page === 0 && !pager?.hasPrevious)} onclick={() => move(-1)}><Icon name="left" size={20}/></button>
+        <span class="evidence-position" aria-live="polite">{#if pager}Doc {pager.documentIndex + 1} / {pager.documentCount}{' – '}{/if}Page {page + 1} / {pages}</span>
+        <button class="icon-button" aria-label="Next evidence" title="Next page, document or row" disabled={loading || (page >= pages - 1 && !pager?.hasNext)} onclick={() => move(1)}><Icon name="right" size={20}/></button>
+      </div>
+      <div class="preview-utilities">
       {#if !raw}<button class="icon-button" class:active={zoom} aria-label="Zoom document" aria-pressed={zoom} onclick={() => zoom = !zoom}><Icon name="review"/></button>{/if}
       <div class="menu-wrap" bind:this={menuElement}><button class="icon-button" bind:this={menuButton} aria-label="Document options" aria-expanded={menu} onclick={() => menu = !menu}><Icon name="more"/></button>{#if menu}<div class="menu">
         <a href={`/api/documents/${document.id}/file`} target="_blank" rel="noreferrer" onclick={() => menu = false}>Open original</a>
@@ -52,8 +73,12 @@
         <button onclick={() => {menu = false; void toggleMetadata();}}>{raw ? 'Show preview' : 'Raw JSON'}</button>
         <button onclick={() => {menu = false; void frame.requestFullscreen();}}>Expand document</button>
       </div>{/if}</div>
+      </div>
     </div>
   </div>
+{/snippet}
+<div class="source" bind:this={frame} class:zoom>
+  {#if !oncontrols || fullscreen}{@render controls()}{/if}
   <div class="page-canvas" aria-busy={loading}>
     {#if raw}{#if metadataError}<div class="empty" role="alert">{metadataError}</div>{:else}<pre class="metadata-json">{metadata || 'Loading metadata…'}</pre>{/if}
     {:else if error}<div class="empty" role="alert"><p>{error}</p><button onclick={load}>Try again</button></div>

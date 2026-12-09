@@ -10,7 +10,9 @@
   import arrow from '@phosphor-icons/core/assets/regular/arrow-right.svg';
   import refresh from '@phosphor-icons/core/assets/regular/arrow-clockwise.svg';
   import expand from '@phosphor-icons/core/assets/regular/arrows-out.svg';
-  const icons = { file, review, left, right, check, close, more, download, arrow, expand, refresh };
+  import undo from '@phosphor-icons/core/assets/regular/arrow-counter-clockwise.svg';
+  import clock from '@phosphor-icons/core/assets/regular/clock.svg';
+  const icons = { file, review, left, right, check, close, more, download, arrow, expand, refresh, undo, clock };
   let { name, size = 22 }: { name: keyof typeof icons; size?: number } = $props();
 </script>
 

@@ -10,7 +10,7 @@ import typer
 
 from papertrail import commands
 from papertrail.config import ConfigError, ProfileNotFoundError, get_gmail_config_paths
-from papertrail.gmail import GmailDownloader
+from papertrail.gmail import GmailDownloader, external_gmail_service
 from papertrail.logging_utils import get_logger
 from papertrail.runtime import Runtime, create_runtime
 
@@ -279,6 +279,16 @@ def regression(
     _fail(f"Regression failed with {len(result.failures)} issue(s).")
 
 
+@app.command("gmail-check")
+def gmail_check():
+    """Verify external Gmail account access without reading messages or local credentials."""
+    try:
+        external_gmail_service()
+    except Exception:
+        _fail("Gmail read-only identity check failed; details withheld.")
+    typer.echo('{"ok": true, "read_only": true}')
+
+
 @app.command("gmail-auth")
 def gmail_auth(
     ctx: typer.Context,
@@ -312,7 +322,9 @@ def gmail(
     verbose: bool = typer.Option(False, "-v", "--verbose", help="Enable verbose output."),
 ):
     """Download email attachments from Gmail."""
-    runtime = _resolve_runtime(ctx, profile=profile, verbose=verbose)
+    runtime = _resolve_runtime(
+        ctx, profile=profile, verbose=verbose, enable_client=False, probe_api=False
+    )
     resolved_months = months or int(runtime.profile.gmail.default_months or 2)
     if resolved_months < 1:
         _fail("--months must be >= 1.")

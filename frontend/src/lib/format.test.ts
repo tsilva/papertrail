@@ -1,6 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adjacentEvidence, adjacentPage } from './evidence-navigation.ts';
 import { money, date, monthName } from './format.ts';
+test('evidence pager follows displayed rows and documents in both directions', () => {
+  const lines = [
+    {id:'bank-b-first', documents:['shared', 'second']},
+    {id:'bank-a-next', documents:['shared']},
+    {id:'missing', documents:[]},
+    {id:'orphan', documents:['unlinked']},
+  ];
+  assert.deepEqual(adjacentEvidence(lines,'bank-b-first','shared',1), {lineId:'bank-b-first',documentId:'second'});
+  assert.deepEqual(adjacentEvidence(lines,'bank-b-first','second',1), {lineId:'bank-a-next',documentId:'shared'});
+  assert.deepEqual(adjacentEvidence(lines,'bank-a-next','shared',-1), {lineId:'bank-b-first',documentId:'second'});
+  assert.deepEqual(adjacentEvidence(lines,'bank-a-next','shared',1), {lineId:'missing',documentId:''});
+  assert.deepEqual(adjacentEvidence(lines,'missing','',1), {lineId:'orphan',documentId:'unlinked'});
+  assert.deepEqual(adjacentEvidence(lines,'orphan','unlinked',-1), {lineId:'missing',documentId:''});
+  assert.equal(adjacentEvidence(lines,'bank-b-first','shared',-1), undefined);
+  assert.equal(adjacentEvidence(lines,'orphan','unlinked',1), undefined);
+  assert.equal(adjacentEvidence(lines,'filtered-out','shared',1), undefined);
+});
+test('page steps reach a document boundary only after its last or first page', () => {
+  assert.equal(adjacentPage(0,3,1),1);
+  assert.equal(adjacentPage(2,3,-1),1);
+  assert.equal(adjacentPage(2,3,1),undefined);
+  assert.equal(adjacentPage(0,3,-1),undefined);
+  assert.equal(adjacentPage(0,1,1),undefined);
+});
 test('currency comparisons preserve signs, limits and unknown amounts', () => {
   assert.equal(money(-184.5), '-€184.50');
   assert.equal(money(-184.5, 'EUR', true), '€184.50');
@@ -53,4 +78,39 @@ test('monthly transaction search combines bank identity, rule and evidence filte
   assert.deepEqual(transactionQueue(rows, '2026-10', 'bank-a', 'all', 'invoice.pdf').map(t => t.id), ['a']);
   assert.deepEqual(transactionQueue(rows, '2026-10', '', 'all', 'refund').map(t => t.id), ['b']);
   assert.deepEqual(transactionQueue(rows, '2026-09', '', 'all', ''), []);
+});
+
+import { decisionQueue } from './review-state.ts';
+test('row decisions queue in click order and only block duplicate pending rows', async () => {
+  let pending: string[] = [];
+  const enqueue = decisionQueue(ids => pending = ids);
+  const saved: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => release = resolve);
+  const first = enqueue('a', async () => { await gate; saved.push('a'); });
+  const duplicate = enqueue('a', async () => { saved.push('duplicate'); });
+  const second = enqueue('b', async () => { saved.push('b'); });
+  assert.deepEqual(pending, ['a', 'b']);
+  await Promise.resolve();
+  assert.deepEqual(saved, []);
+  release();
+  await first;
+  assert.deepEqual(pending, ['b']);
+  await Promise.all([duplicate, second]);
+  assert.deepEqual(saved, ['a', 'b']);
+  assert.deepEqual(pending, []);
+});
+
+test('a failed decision releases its row and does not drop later clicks', async () => {
+  let pending: string[] = [];
+  const enqueue = decisionQueue(ids => pending = ids);
+  const saved: string[] = [];
+  const first = enqueue('a', async () => { throw new Error('Stale evidence'); });
+  const rejected = assert.rejects(first, /Stale evidence/);
+  const second = enqueue('b', async () => { saved.push('b'); });
+  await Promise.all([rejected, second]);
+  assert.deepEqual(saved, ['b']);
+  assert.deepEqual(pending, []);
+  await enqueue('a', async () => { saved.push('a'); });
+  assert.deepEqual(saved, ['b', 'a']);
 });

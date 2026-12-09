@@ -11,6 +11,7 @@ from papertrail.commands.reconcile import (
     _is_prior_reconciled_candidate,
     _link_evidence_counterparty_documents,
     _link_shared_period_documents,
+    _phase1_deterministic_match,
     _prune_rule_aware_exact_candidates,
     _reconciliation_rules,
 )
@@ -18,6 +19,43 @@ from papertrail.config import ReconciliationRule, ReconciliationSettings
 
 
 class ReconcileLinkingTests(unittest.TestCase):
+    def test_bank_fee_rejects_unrelated_supplier_with_the_same_amount(self):
+        txn = Transaction(
+            row_number=10, date_posting="2026-04-03", date_value="2026-04-03",
+            description="STAMP DUTY", amount=-0.60, currency="EUR", notes="", treated="",
+        )
+        rule = ReconciliationRule(
+            name="bank-fee", required_types={"supplier-evidence": [1, None]},
+        )
+        policy = ReconciliationSettings(bank_counterparties=["test-bank"])
+        token = _ACTIVE_RECONCILIATION_POLICY.set(policy)
+        try:
+            candidates = [
+                PDFCandidate(
+                    json_path=Path(f"{party}.json"), pdf_filename=f"{party}.pdf",
+                    date_issued="2026-04-03", document_type="invoice",
+                    document_type_raw="invoice", document_title="Receipt",
+                    issuing_party=party, total_amount=0.60, total_amount_currency="EUR",
+                    is_supplier_evidence=True, counterparty_id=party,
+                )
+                for party in ("toll-operator", "test-bank")
+            ]
+            matches, unmatched, _ = _phase1_deterministic_match([txn], candidates, [rule])
+            self.assertEqual(unmatched, [])
+            self.assertEqual(matches[0].pdf_candidates, [candidates[1]])
+
+            # The same supplier remains valid for an ordinary supplier payment.
+            supplier_rule = ReconciliationRule(
+                name="supplier-payment", required_types={"supplier-evidence": [1, None]},
+            )
+            matches, unmatched, _ = _phase1_deterministic_match(
+                [txn], candidates[:1], [supplier_rule],
+            )
+            self.assertEqual(unmatched, [])
+            self.assertEqual(matches[0].pdf_candidates, candidates[:1])
+        finally:
+            _ACTIVE_RECONCILIATION_POLICY.reset(token)
+
     def test_prior_reconciled_detection_survives_export_rename(self):
         old_filename = "BNC_2026-02-04 - bank-note - millenniumbcp - imposto selo art 17.3.4 - 52c84f00.pdf"
         candidate = PDFCandidate(

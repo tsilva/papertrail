@@ -60,10 +60,14 @@ make regression-golden PROFILE=personal                         # run golden rec
 
 ## Notes
 
+For externally managed finite credentials, see [external Gmail access](docs/external-gmail.md).
+
 - Profiles live under `~/.config/papertrail/profiles/<name>/profile.yaml`.
 - Caches live under `~/.config/papertrail/cache/`; the Gmail file backend uses `~/.config/papertrail/credentials/`. The Infisical backend keeps OAuth state in Infisical.
 - Logs are written to `{processed}/logs/` for extraction, sync, pipeline, and classification failures.
 - Reconciliation policy defaults can be overridden in `profile.yaml` under `reconciliation`.
+- When `reconciliation.bank_counterparties` is configured, bank-fee matching rejects supplier evidence whose identified counterparty is outside that list.
+- A reconciliation rule's optional `match_bank_anchor` field filters matched bank evidence by metadata (for example, `document_title: "Provider*"`). This supports account-funding transfers whose beneficiary appears in the bank confirmation but not in the statement description. Rules remain first-match-wins and require matching bank evidence before this condition can apply.
 - QR extraction requires the `pyzbar` package and the system `zbar` library.
 - Duplicate detection uses `hash_content`; filenames use `hash_file`, so visually identical PDFs can still keep distinct byte-based names.
 - `$UNKNOWN$` is the fallback sentinel for unrecognized metadata.
@@ -113,10 +117,6 @@ the client configuration. Choose the Gmail account intended for this profile.
 
 ![papertrail architecture diagram](./architecture.png)
 
-## License
-
-[MIT](LICENSE)
-
 ## AgentBridge routing
 
 Model requests use only AgentBridge. Set `AGENTBRIDGE_BASE_URL` to its API root
@@ -131,28 +131,62 @@ must configure a reachable AgentBridge URL instead of the loopback default.
 `papertrail --profile personal review` opens the light Svelte dashboard with
 Transactions as its starting screen. Choose a month to see tables for every bank
 and account, with dates, signed amounts, numeric linked-document counts, and review status.
+The Paperless-inspired presentation uses a pale canvas, compact white tables,
+mint selection and type accents, and subtle status badges. Quick status tabs show
+live counts for All transactions, Needs review, Approved and Rejected within the
+selected month, account and search. They share the existing status filter.
+Search, bank and status filters appear below the quick tabs, alongside the month ZIP export.
+All dropdown arrows have consistent spacing from the right edge.
 Dates use `YYYY-MM-DD`; the month selector uses `YYYY - Month` (for example, `2026 - August`). The desktop evidence preview fills the remaining viewport
-height and adapts when the window or header changes.
-Row references, rules, method, confidence, and reasoning remain in Match details
-on the focused review screen. Filter by account or status, search transactions,
-inspect document/statement previews, and approve pairings inline. Review opens
-the focused comparison and decision screen. Document options groups opening the
-original, download, raw sidecar JSON, and fullscreen in one preview menu.
+height and adapts when the window or header changes; page scrolling keeps the
+document scale unchanged. A light inset around the rendered page separates
+the source document from the workspace.
+Filter by account or status, search transactions, inspect document/statement
+previews, and approve or reject the selected pairing beside the document controls.
+Document counts are centered beneath their column heading.
+Saving a decision disables only that row; actions on other rows queue in click
+order. The Status column uses a clock for To review and check/cross icons for
+Approved/Rejected, with status names available to assistive technology and in
+tooltips. Approve, Reject and Undo buttons appear beside the document controls,
+with the selected transaction's description and signed amount directly below.
+The list shows status without row decision buttons, leaving more room for the
+description. Completed states retain the same two action slots: the status icon
+occupies the first and Undo occupies the second. Evidence warnings remain visible.
+Statement previews and documents without a transaction do not expose transaction
+decisions; missing evidence keeps decision buttons disabled.
+One centered toolbar pager moves through pages, then linked documents, then rows in the
+displayed table order; Previous reverses that order. Its counter shows
+`Doc 1 / 2 – Page 1 / 2`. The associated row is highlighted and scrolls into view
+only when outside the viewport. Rows without evidence remain reachable, with
+navigation to continue past them. A divided top bar groups compact search,
+account and status filters with an icon-only month ZIP download above the list;
+the document pager, zoom and options sit above the preview on the right. The
+divider follows the list/preview split, and the bar remains visible while scrolling.
+Moving preview controls into this bar gives the document more vertical space.
+The toolbar omits the duplicate document title
+and the preview has no pagination footer. Document options groups
+opening the original, download, raw sidecar JSON, and fullscreen in one preview menu.
 Statements without reconciliation remain visible with their reported count.
 Documents without a transaction use the same table layout and row selection as
 bank transactions, with their expected/undo action in the Status column.
 
+Documents adds quick type tabs with counts scoped to the month and search;
+the type dropdown retains access to every document type.
 Documents supports search, type/month filters, PDF/XLSX previews, original-file
-downloads, and links back to bank transactions. Click anywhere in a document row
-to select its preview, or focus its document button and press Enter or Space.
+downloads, and links back to the selected row in Transactions. Click anywhere in a
+document row to select its preview, or focus its document button and press Enter
+or Space.
 Extracted document details can be expanded below the preview.
 Search, type, account, and status filters survive tab changes and refreshes.
+Following a document’s bank-match link clears transaction filters so its row is visible.
 Undated documents remain available under All months. Unreadable previews offer
 a retry after restoring the source file.
 
-Review supports approve, reject, clear, and undo; undo returns to the restored
-transaction and month. Multi-document matches can be inspected one document at a
-time. Missing evidence cannot be approved. Documents without a transaction appear
+Transactions supports approve, reject, clear, and undo; the header Undo button
+and `U` shortcut return to the restored transaction and month. Successful saves
+update row status without displaying a notification bar. The toolbar pager
+continues through pages, linked documents and visible rows. The bank
+statement is available separately through View statement. Missing evidence cannot be approved. Documents without a transaction appear
 beneath the monthly bank tables and can be marked expected or have that decision
 removed. Export month ZIP downloads the selected month's files. See the
 [old-to-new workflow map](dashboard-workflow.md) for the preserved tasks.
@@ -161,10 +195,9 @@ Approvals use the existing `.reconciliation.groundtruth.json` files; rejections
 are stored in their `rejections` collection. Undo restores the previous decision.
 Changed evidence invalidates prior decisions, and stale requests must be
 refreshed before saving. The dashboard never changes extracted sidecars, source
-files, or reconciliation matches. Keyboard shortcuts: `Y` approve, `N` reject,
-`U` undo, and arrow keys or `j`/`k` to navigate, including after clicking
-a queue row. Shortcuts pause while editing fields. Escape or clicking outside
-closes action menus. Use the header refresh button to reload data; the month ZIP
+files, or reconciliation matches. Keyboard shortcut: `U` undoes the last
+decision, except while editing fields. Escape or clicking outside closes
+document action menus. Use the header refresh button to reload data; the month ZIP
 action is available once on Transactions.
 
 The installed Python package includes the built frontend; Node.js is only needed
@@ -188,7 +221,12 @@ pnpm test
 pnpm build
 ```
 
-The production build writes bundled assets into `tools/static/dashboard/`.
+The production build writes bundled assets into `tools/static/dashboard/`, including
+the Papertrail browser-tab favicons from `frontend/public/`.
 Commit updated assets alongside frontend source changes. Design references in
 `frontend/design/` use fictional documents; private source files and screenshots
 must stay outside the repository.
+
+## License
+
+[MIT](LICENSE)

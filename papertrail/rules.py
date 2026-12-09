@@ -147,7 +147,18 @@ class RuleEngine:
                 return rule.prefix
         return config.default_prefix
 
-    def classify_transaction(self, txn, rules=None):
+    def matches_bank_anchor(self, candidate, filters) -> bool:
+        doc_type = self.candidate_doc_type(candidate)
+        return bool(
+            doc_type
+            and self.match_doc_type(doc_type, "bank-anchor")
+            and all(
+                self.match_value(getattr(candidate, key, None), value)
+                for key, value in filters.items()
+            )
+        )
+
+    def classify_transaction(self, txn, rules=None, *, candidates=()):
         """Classify a transaction using first-match-wins rules."""
         if rules is None:
             raise RuntimeError("RuleEngine requires explicit reconciliation rules")
@@ -159,6 +170,11 @@ class RuleEngine:
                 if rule.direction == "debit" and txn.amount > 0:
                     continue
             if rule.match_description and not any(keyword.upper() in normalized for keyword in rule.match_description):
+                continue
+            anchor_filters = getattr(rule, "match_bank_anchor", {})
+            if anchor_filters and not any(
+                self.matches_bank_anchor(candidate, anchor_filters) for candidate in candidates
+            ):
                 continue
             return rule.name, rule
         return "unclassified", None
@@ -177,7 +193,9 @@ class RuleEngine:
         """Validate a single reconciliation match."""
         if rules is None:
             raise RuntimeError("RuleEngine requires explicit reconciliation rules")
-        category, rule = self.classify_transaction(match.transaction, rules)
+        category, rule = self.classify_transaction(
+            match.transaction, rules, candidates=match.pdf_candidates,
+        )
         if rule is None:
             return ["unclassified transaction"]
 

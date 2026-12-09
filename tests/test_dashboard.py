@@ -86,6 +86,23 @@ def test_stale_requests_and_missing_evidence_never_write(client):
     assert command(client, missing, "approve", "invalid").status_code == 403
 
 
+def test_independent_row_decisions_from_one_snapshot_preserve_each_other(client):
+    data = client.get("/api/state").json()
+    first, second, third = [t for t in data["transactions"] if t["files"]][:3]
+    assert command(client, first, "approve", data["token"]).status_code == 200
+    assert command(client, second, "reject", data["token"]).status_code == 200
+    assert command(client, third, "approve", data["token"]).status_code == 200
+    latest = client.get("/api/state").json()
+    statuses = {t["id"]: t["status"] for t in latest["transactions"]}
+    assert [statuses[t["id"]] for t in (first, second, third)] == [
+        "approved",
+        "rejected",
+        "approved",
+    ]
+    # A change to the target row itself still conflicts before writing.
+    assert command(client, second, "clear", data["token"]).status_code == 409
+
+
 def test_changed_document_hash_invalidates_prior_approval(client):
     data = client.get("/api/state").json()
     row = data["transactions"][0]
@@ -270,8 +287,9 @@ def test_unmatched_document_decisions_preserve_transaction_approvals_and_check_r
     with TestClient(create_app(processed, export)) as client:
         data = client.get("/api/state").json()
         row = next(t for t in data["transactions"] if t["bank"] == "Rivermere Bank" and t["files"])
-        data = command(client, row, "approve", data["token"]).json()
+        # A transaction decision must not stale a queued expected-document action.
         item = next(d for d in data["unmatched_documents"] if d["month"] == row["month"])
+        data = command(client, row, "approve", data["token"]).json()
         endpoint = f"/api/unmatched/{item['id']}/decision"
         headers = {"x-papertrail-token": data["token"]}
         assert (
@@ -282,6 +300,12 @@ def test_unmatched_document_decisions_preserve_transaction_approvals_and_check_r
             endpoint, json={"expected": True, "revision": item["revision"]}, headers=headers
         )
         assert response.status_code == 200
+        # The unrelated document decision also leaves the approved row's revision valid.
+        approved_row = next(t for t in data["transactions"] if t["id"] == row["id"])
+        assert (
+            next(t for t in response.json()["transactions"] if t["id"] == row["id"])["revision"]
+            == approved_row["revision"]
+        )
         updated = next(d for d in response.json()["unmatched_documents"] if d["id"] == item["id"])
         assert updated["expected"]
         assert (

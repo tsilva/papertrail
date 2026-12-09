@@ -5,6 +5,7 @@ from pathlib import Path
 
 from papertrail.bank_statement import classify_bank_statement
 from papertrail.commands import reconcile
+from papertrail.config import ReconciliationRule
 from papertrail.hashing import hash_file_fast
 from papertrail.models import DocumentMetadata
 from papertrail.repository import DocumentRepository
@@ -21,6 +22,53 @@ class ReconciliationEvidenceWorkflowTests(unittest.TestCase):
 
     def tearDown(self):
         self.tmpdir.cleanup()
+
+    def test_funding_rule_requires_matching_bank_anchor_and_preserves_supplier_checks(self):
+        self.runtime.profile.reconciliation.rules.insert(
+            0,
+            ReconciliationRule(
+                name="bank-only", direction="debit",
+                match_description=["OUTGOING TRANSFER"],
+                match_bank_anchor={"document_title": "Benefits Provider*"},
+                required_types={"bank-anchor": 1},
+            ),
+        )
+        statement = self._millennium_statement([
+            {
+                "date_posting": "15/04/2026", "date_value": "15/04/2026",
+                "description": "OUTGOING TRANSFER", "amount": amount,
+                "currency": "EUR", "notes": "", "treated": "Nao",
+            }
+            for amount in (-422.40, -12.34, -22.00)
+        ])
+        for name, doc_type, title, amount in (
+            ("funding", "bank-note", "Benefits Provider funding", 422.40),
+            ("supplier", "bank-note", "Ordinary vendor", 12.34),
+            ("invoice", "invoice", "Benefits Provider funding", 22.00),
+        ):
+            pdf = self.export / f"{'BNC' if doc_type == 'bank-note' else 'CMP'}_{name}.pdf"
+            create_pdf(pdf, [title])
+            self.repository.save_document(
+                pdf,
+                self._metadata(
+                    name, name, document_type=doc_type, issuing_party="MillenniumBCP",
+                    document_title=title, total_amount=amount,
+                ),
+            )
+
+        reconcile(self.runtime, self.export, dry_run=False)
+
+        data = json.loads(statement.with_suffix(".reconciliation.json").read_text())
+        rows = {row["amount"]: row for row in data["matches"]}
+        self.assertEqual(data["summary"]["reconciled"], 1)
+        self.assertEqual(data["summary"]["incomplete"], 2)
+        self.assertEqual(rows[-422.40]["transaction_category"], "bank-only")
+        self.assertEqual(rows[-422.40]["files"], ["BNC_funding.pdf"])
+        self.assertEqual(rows[-422.40]["errors"], [])
+        self.assertEqual(rows[-12.34]["transaction_category"], "supplier-payment")
+        self.assertTrue(any("missing supplier-evidence" in e for e in rows[-12.34]["errors"]))
+        self.assertEqual(rows[-22.00]["transaction_category"], "supplier-payment")
+        self.assertTrue(any("missing bank-anchor" in e for e in rows[-22.00]["errors"]))
 
     def test_evidence_supplier_payment_requires_bank_anchor_and_supplier_evidence(self):
         statement = self._millennium_statement(

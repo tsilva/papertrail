@@ -295,7 +295,7 @@ def _serialize_match(match: MatchResult, *, errors: dict[int, list[str]], rules:
         "description": txn.description,
         "amount": txn.amount,
         "currency": txn.currency,
-        "transaction_category": _transaction_category(txn, rules),
+        "transaction_category": _classify_transaction(txn, rules, match.pdf_candidates)[0],
         "method": match.method,
         "confidence": match.confidence,
         "reasoning": match.reasoning,
@@ -1580,6 +1580,15 @@ def _candidate_rank_for_transaction(
     candidate: PDFCandidate,
     category: str,
 ) -> Optional[tuple[int, bool, int]]:
+    bank_parties = set(_reconciliation_policy().bank_counterparties)
+    if (
+        category == "bank-fee"
+        and bank_parties
+        and candidate.is_supplier_evidence
+        and candidate.counterparty_id != "$UNKNOWN$"
+        and candidate.counterparty_id not in bank_parties
+    ):
+        return None
     txn_date = txn.date_posting or txn.date_value
     relevant_line_items = [
         item
@@ -1764,6 +1773,11 @@ def _prune_rule_aware_exact_candidates(
         candidate
         for candidate in candidates
         if _candidate_matches_patterns(candidate, allowed_patterns)
+        and (
+            not getattr(rule, "match_bank_anchor", {})
+            or not engine.match_doc_type(engine.candidate_doc_type(candidate) or "", "bank-anchor")
+            or engine.matches_bank_anchor(candidate, rule.match_bank_anchor)
+        )
     ]
     if not filtered:
         return []
@@ -1872,6 +1886,7 @@ def _phase1_deterministic_match(
             key=lambda item: (item[1], _candidate_sort_name(item[0])),
         )
         matched_pdfs = [candidate for candidate, _ in selected_matches]
+        category, rule = _classify_transaction(txn, rules, matched_pdfs)
         if rule is not None:
             matched_pdfs = _prune_rule_aware_exact_candidates(txn, matched_pdfs, rule)
             if not matched_pdfs:
@@ -2045,7 +2060,7 @@ def _link_related_no_amount_documents(
     engine = _rule_engine()
 
     for match in all_matches:
-        _, rule = _classify_transaction(match.transaction, rules)
+        _, rule = _classify_transaction(match.transaction, rules, match.pdf_candidates)
         if rule is None:
             continue
         allowed_patterns = _rule_allowed_patterns(rule)
@@ -2116,7 +2131,7 @@ def _link_paired_supporting_documents(
     }
 
     for match in all_matches:
-        category, _ = _classify_transaction(match.transaction, rules)
+        category, _ = _classify_transaction(match.transaction, rules, match.pdf_candidates)
         existing_ids = {candidate.candidate_id for candidate in match.pdf_candidates}
         bank_anchors = [
             candidate for candidate in match.pdf_candidates if _is_bank_export_candidate(candidate)
@@ -2175,7 +2190,7 @@ def _link_evidence_counterparty_documents(
     engine = _rule_engine()
 
     for match in all_matches:
-        category, rule = _classify_transaction(match.transaction, rules)
+        category, rule = _classify_transaction(match.transaction, rules, match.pdf_candidates)
         policy = _reconciliation_policy()
         if rule is None or category not in set(policy.evidence_counterparty_categories):
             continue
@@ -2433,8 +2448,10 @@ def _normalize_for_match(text: str) -> str:
     return compact_match_key(text)
 
 
-def _classify_transaction(txn: Transaction, rules: list) -> tuple[str, object | None]:
-    return _rule_engine().classify_transaction(txn, rules)
+def _classify_transaction(
+    txn: Transaction, rules: list, candidates: list[PDFCandidate] | None = None,
+) -> tuple[str, object | None]:
+    return _rule_engine().classify_transaction(txn, rules, candidates=candidates or ())
 
 
 def _count_documents_for_pattern(match: MatchResult, engine: RuleEngine, pattern: str) -> int:
@@ -2494,7 +2511,7 @@ def _validate_required_documents(matches: list[MatchResult], rules: list) -> dic
     engine = _rule_engine()
     errors: dict[int, list[str]] = {}
     for match in matches:
-        _, rule = _classify_transaction(match.transaction, rules)
+        _, rule = _classify_transaction(match.transaction, rules, match.pdf_candidates)
         row_errors = engine.validate_match(match, rules)
         policy = _reconciliation_policy()
         if rule is not None:
@@ -2595,7 +2612,7 @@ def _merge_validation_errors(*error_sets: dict[int, list[str]]) -> dict[int, lis
 def _prune_unexpected_candidates(matches: list[MatchResult], rules: list) -> None:
     engine = _rule_engine()
     for match in matches:
-        _, rule = _classify_transaction(match.transaction, rules)
+        _, rule = _classify_transaction(match.transaction, rules, match.pdf_candidates)
         if rule is None:
             continue
 
