@@ -1,5 +1,5 @@
 ---
-name: extract-last-month
+name: papertrail_extract-last-month
 description: Run Papertrail's recurring monthly document workflow for the previous calendar month using local AgentBridge with Codex, including raw-file ingestion, classification, filename repair, monthly export, bank-statement reconciliation, verification, anomaly triage, and a final status report. Use when asked to run, continue, verify, or repair the monthly extraction; ingest newly added Takeout documents for last month; ensure last month's reconciliation is complete; or report smells in a monthly Papertrail export.
 ---
 
@@ -44,7 +44,7 @@ Do not treat exit code zero as proof of complete reconciliation. The pipeline re
 Run the bundled auditor after every pipeline or repair pass:
 
 ```bash
-uv run --frozen python .agents/skills/extract-last-month/scripts/audit_month.py \
+uv run --frozen python .agents/skills/papertrail_extract-last-month/scripts/audit_month.py \
   --profile <profile> --month <YYYY-MM> --since-file <timestamp-marker>
 ```
 
