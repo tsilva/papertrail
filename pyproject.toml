@@ -60,9 +60,7 @@ select = ["E", "F", "I"]
 
 [tool.uv]
 required-version = "==0.11.13"
-exclude-newer = "7 days"
-# Approved prereleases for the Pillow 13 security update.
-exclude-newer-package = {gradio = "2026-11-09T22:31:16Z", gradio-client = "2026-11-09T22:31:28Z"}
+exclude-newer = "24 hours"
 constraint-dependencies = [
   "click>=8.3.3",
   "httplib2>=0.32.0",
