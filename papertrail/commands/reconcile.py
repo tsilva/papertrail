@@ -20,6 +20,7 @@ from papertrail.bank_statement.extractor import (
 )
 from papertrail.config import ReconciliationRule, ReconciliationSettings
 from papertrail.document_types import normalize_document_type
+from papertrail.hashing import hash_file_fast
 from papertrail.llm import _extract_json_from_response
 from papertrail.logging_utils import get_logger
 from papertrail.reconciliation_evidence import build_document_evidence
@@ -1264,6 +1265,28 @@ def _extract_direct_debit_invoice_line_items(pdf_path: Path, data: dict) -> list
     return line_items
 
 
+def _insurance_period_start(period: re.Match[str]) -> str | None:
+    """Parse a complete coverage interval or the original day, month, year groups."""
+
+    def as_date(text: str) -> date:
+        first, month, last = text.replace("/", "-").split("-")
+        year, day = (first, last) if len(first) == 4 else (last, first)
+        if len(year) != 4 or not all(part.isdecimal() for part in (year, month, day)):
+            raise ValueError("Invalid coverage date")
+        return date(int(year), int(month), int(day))
+
+    groups = period.groupdict()
+    try:
+        if "start" in groups or "end" in groups:
+            start = as_date(groups.get("start") or "")
+            end = as_date(groups.get("end") or "")
+            return start.isoformat() if start <= end else None
+        day, month, year = map(int, period.groups())
+        return date(year, month, day).isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
 def _extract_insurance_notice_line_items(pdf_path: Path, data: dict) -> list[CandidateLineItem]:
     config = _line_item_config("insurance_notice")
     doc_type = (data.get("document_type") or "").lower()
@@ -1290,10 +1313,8 @@ def _extract_insurance_notice_line_items(pdf_path: Path, data: dict) -> list[Can
     if not period_match:
         return []
 
-    day, month, year = (int(part) for part in period_match.groups())
-    try:
-        debit_date = date(year, month, day).isoformat()
-    except ValueError:
+    debit_date = _insurance_period_start(period_match)
+    if not debit_date:
         return []
 
     adc_match = reference_pattern.search(normalized_text) if reference_pattern else None
@@ -3053,10 +3074,19 @@ def reconcile_single(
         exclude_prefixes=exclude_prefixes,
         rules=rules,
     )
+    # A proof assigned to another statement cannot support this one, even
+    # when adjacent exports contain a same-amount candidate within the date window.
+    policy = profile.reconciliation
+    reserved = (
+        policy.other_statement_proofs(hash_file_fast(excel_path))
+        if policy.card_statements
+        else set()
+    )
     matchable = [
         candidate
         for candidate in candidates
         if not candidate.exclude_from_matching
+        and candidate.hash_file not in reserved
         and not candidate.is_ignored_for_reconciliation
         and _is_candidate_compatible_with_statement_bank(candidate, statement_issuing_party)
     ]

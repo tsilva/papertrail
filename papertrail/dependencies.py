@@ -15,7 +15,7 @@ _REQUIRED_IMPORTS = [
     ("openpyxl", "openpyxl"),
     ("PIL", "pillow"),
     ("gradio", "gradio"),
-    ("orjson", "orjson"),
+    ("meteorjson", "meteorjson"),
     ("pikepdf", "pikepdf"),
 ]
 

@@ -56,6 +56,8 @@ For externally managed finite credentials, see [external Gmail access](external-
 - Caches live under `~/.config/papertrail/cache/`; the Gmail file backend uses `~/.config/papertrail/credentials/`. The Infisical backend keeps OAuth state in Infisical.
 - Logs are written to `{processed}/logs/` for extraction, sync, pipeline, and classification failures.
 - Reconciliation policy defaults can be overridden in `profile.yaml` under `reconciliation`.
+- For `reconciliation.card_statements`, key each statement by its eight-character lowercase XLSX file hash. Its `postings` map uses the same hash format for supporting files. Reconciliation excludes files assigned to other statements, including files found in adjacent exports. A reservation alone never approves a match.
+- Insurance notice `period_pattern` expressions accept three day, month and year groups or named `start` and `end` dates in year-first or day-first order. The start date is used only for a valid interval whose end is on or after the start.
 - When `reconciliation.bank_counterparties` is configured, bank-fee matching rejects supplier evidence whose identified counterparty is outside that list.
 - A reconciliation rule's optional `match_bank_anchor` field filters matched bank evidence by metadata (for example, `document_title: "Provider*"`). This supports account-funding transfers whose beneficiary appears in the bank confirmation but not in the statement description. Rules remain first-match-wins and require matching bank evidence before this condition can apply.
 - QR extraction requires the `pyzbar` package and the system `zbar` library.

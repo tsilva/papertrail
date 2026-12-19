@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterator
 
-import orjson
+import meteorjson
 from pydantic import ValidationError
 
 from papertrail.logging_utils import get_logger
@@ -24,7 +24,7 @@ logger = get_logger("repository")
 
 def _load_json_fast(path: Path) -> dict:
     with open(path, "rb") as handle:
-        return orjson.loads(handle.read())
+        return meteorjson.loads(handle.read())
 
 
 def associated_document_files(json_path: Path, companion: Path | None = None) -> list[Path]:

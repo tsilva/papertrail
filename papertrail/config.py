@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from copy import deepcopy
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import openai
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -356,7 +356,26 @@ class ReconciliationRule(SettingsModel):
     expected_page_count: dict[str, ExpectedPageCount] = Field(default_factory=dict)
 
 
+FileHash = Annotated[str, Field(pattern=r"^[a-f0-9]{8}$")]
+
+
+class CardStatementScope(SettingsModel):
+    """Posting keys identify documents reserved for one bank statement."""
+
+    postings: dict[FileHash, dict[str, object]] = Field(min_length=1)
+
+
 class ReconciliationSettings(SettingsModel):
+    card_statements: dict[FileHash, CardStatementScope] = Field(default_factory=dict)
+
+    def other_statement_proofs(self, statement_hash: str) -> set[str]:
+        return {
+            proof
+            for statement, scope in self.card_statements.items()
+            if statement != statement_hash
+            for proof in scope.postings
+        }
+
     @model_validator(mode="before")
     @classmethod
     def _merge_bundled_policy(cls, value: object) -> dict[str, object]:
