@@ -6,6 +6,13 @@
   <!-- repo-tagline:end -->
 </p>
 
+<p align="center">
+  <a href="https://github.com/tsilva/papertrail/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/tsilva/papertrail/ci.yml?branch=main&amp;label=CI" alt="CI workflow status on main" /></a>
+  <a href="https://github.com/tsilva/papertrail/releases/latest"><img src="https://img.shields.io/github/v/release/tsilva/papertrail?label=Release" alt="Latest GitHub release" /></a>
+  <a href="https://github.com/tsilva/papertrail/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/Python-%E2%89%A53.12-blue" alt="Python 3.12 or newer" /></a>
+  <a href="https://github.com/tsilva/papertrail/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT license" /></a>
+</p>
+
 Papertrail organizes documents into a processed collection with JSON sidecars.
 It classifies PDFs and other supported files, derives filenames from the
 recorded metadata, and can verify hashes or repair names.
