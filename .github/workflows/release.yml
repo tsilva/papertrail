@@ -22,14 +22,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Setup Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: tsilva/.github/.github/actions/setup-python-uv@e71116ed5867caa6f424a642af8f25838f486767
         with:
           python-version: "3.12"
-      - name: Setup uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
+          enable-cache: "true"
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -54,29 +50,9 @@ jobs:
 
   build:
     needs: [test]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
     permissions:
       contents: read
-    outputs:
-      publish: ${{ steps.check-version.outputs.tag_exists == 'false' }}
-      tag: ${{ steps.check-version.outputs.tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Check version
-        id: check-version
-        uses: tsilva/.github/.github/actions/check-version@b2de922ea54c3be72b134851aa9ca3535a72c80f
-      - name: Setup uv
-        if: steps.check-version.outputs.tag_exists == 'false'
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
-      - name: Build and verify package artifacts
-        if: steps.check-version.outputs.tag_exists == 'false'
-        uses: tsilva/.github/.github/actions/python-release-artifacts@8d641bed8870649b574620247d080acac86c9208
+    uses: tsilva/.github/.github/workflows/python-release-build.yml@e71116ed5867caa6f424a642af8f25838f486767
 
   release:
     needs: [build]
