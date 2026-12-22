@@ -32,7 +32,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: tsilva/.github/.github/actions/setup-python-uv@8fe53f0c4e69f3a47ffe753516ea1e5b0ebb9b45
+        uses: tsilva/.github/.github/actions/setup-python-uv@0fe5660cbfb9aa3b9f701ea30fbdc08b6e043416
         with:
           uv-only: 'true'
 

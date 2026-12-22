@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: tsilva/.github/.github/actions/setup-python-uv@e71116ed5867caa6f424a642af8f25838f486767
+      - uses: tsilva/.github/.github/actions/setup-python-uv@0fe5660cbfb9aa3b9f701ea30fbdc08b6e043416
         with:
           python-version: "3.12"
           enable-cache: "true"
